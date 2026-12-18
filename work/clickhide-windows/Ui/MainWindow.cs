@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net.NetworkInformation;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -35,7 +36,14 @@ internal sealed partial class MainWindow:Window
     internal void RecordPing(Node node,long delay){pingResults.Set(ProbeKey(node),delay,DateTimeOffset.UtcNow);UpdateCatalog();}
     private readonly ObservableCollection<NodeRow> rows=new();private readonly Dictionary<string,Task> refreshes=new();private readonly List<string> journal=new();private readonly object journalGate=new();private readonly DispatcherTimer ticker=new(){Interval=TimeSpan.FromSeconds(1)};private int ticks;private CancellationTokenSource? pings;private readonly SemaphoreSlim pingSlots=new(2);
     private System.Windows.Forms.NotifyIcon? tray;private Timer? refreshTimer;
-    public MainWindow(Store store,bool preview=false){this.store=store;this.preview=preview;p=new(store.State.Preferences);Title=Product.DisplayName;Width=Math.Min(1000,SystemParameters.WorkArea.Width-24);Height=Math.Min(670,SystemParameters.WorkArea.Height-24);MinWidth=Math.Min(820,Width);MinHeight=Math.Min(540,Height);SizeToContent=SizeToContent.Manual;ResizeMode=ResizeMode.CanResizeWithGrip;UseLayoutRounding=true;SnapsToDevicePixels=true;WindowStartupLocation=WindowStartupLocation.CenterScreen;FontFamily=new("Segoe UI");Icon=U.Logo(32).Source;if(!preview){Motion.Live=true;Motion.Install();}RenderFrame();if(!preview)SetupPowerPolicy();vpn.Log+=Log;vpn.Changed+=()=>Dispatcher.BeginInvoke(()=>{if(!closed){UpdateHero();UpdateTicker();ApplyPowerPolicy();}});ticker.Tick+=async(_,_)=>{UpdateHero();if(++ticks%10==0){if(store.State.Preferences.MemoryMonitor)await vpn.Stats();if(pingResults.Prune(DateTimeOffset.UtcNow))UpdateCatalog();}};IsVisibleChanged+=(_,_)=>{UpdateTicker();if(IsLoaded&&IsVisible&&!preview)Perform(()=>CheckUpdates(false));};StateChanged+=(_,_)=>UpdateTicker();Closing+=ClosingWindow;Loaded+=async(_,_)=>{if(!preview){PlanRefresh();if(store.State.Preferences.RefreshOnLaunch)Perform(RefreshDue);if(store.State.Preferences.PingOnLaunch)Ping(store.State.Nodes);CheckReminders();await CheckUpdates(false);}};PreviewKeyDown+=DetailKeys;if(!preview)SetupTray();}
+    public MainWindow(Store store,bool preview=false){this.store=store;this.preview=preview;p=new(store.State.Preferences);Title=Product.DisplayName;Width=Math.Min(1000,SystemParameters.WorkArea.Width-24);Height=Math.Min(670,SystemParameters.WorkArea.Height-24);MinWidth=Math.Min(820,Width);MinHeight=Math.Min(540,Height);SizeToContent=SizeToContent.Manual;ResizeMode=ResizeMode.CanResizeWithGrip;UseLayoutRounding=true;SnapsToDevicePixels=true;WindowStartupLocation=WindowStartupLocation.CenterScreen;FontFamily=new("Segoe UI");Icon=U.Logo(32).Source;if(!preview){Motion.Live=true;Motion.Install();}RenderFrame();if(!preview)SetupPowerPolicy();vpn.Log+=Log;vpn.Changed+=()=>Dispatcher.BeginInvoke(()=>{if(!closed){UpdateHero();UpdateTicker();ApplyPowerPolicy();}});ticker.Tick+=async(_,_)=>{UpdateHero();if(++ticks%10==0){if(store.State.Preferences.MemoryMonitor)await vpn.Stats();if(pingResults.Prune(DateTimeOffset.UtcNow))UpdateCatalog();}};IsVisibleChanged+=(_,_)=>{UpdateTicker();if(IsLoaded&&IsVisible&&!preview){RefreshOnOpen(false);Perform(()=>CheckUpdates(false));}};
+        bool minimized=false;
+        StateChanged+=(_,_)=>{
+            UpdateTicker();
+            if(minimized&&IsVisible&&WindowState!=WindowState.Minimized)RefreshOnOpen(false);
+            minimized=WindowState==WindowState.Minimized;
+        };
+        Closing+=ClosingWindow;Loaded+=async(_,_)=>{if(!preview){PlanRefresh();RefreshOnOpen(true);if(store.State.Preferences.PingOnLaunch)Ping(store.State.Nodes);CheckReminders();await CheckUpdates(false);}};PreviewKeyDown+=DetailKeys;if(!preview)SetupTray();}
     public AppState ViewState=>store.State;
     private void RenderFrame(){details.Clear();pageDirty=false;p=new(store.State.Preferences);Resources.MergedDictionaries.Clear();Resources.Clear();p.Install(this);Background=p.Bg;Foreground=p.Text;Grid frame=new(){Background=p.Bg};frame.ColumnDefinitions.Add(new(){Width=new GridLength(148)});frame.ColumnDefinitions.Add(new(){Width=new GridLength(1,GridUnitType.Star)});StackPanel side=new(){Margin=new Thickness(12,18,12,14)};StackPanel brand=new(){Orientation=Orientation.Horizontal};brand.Children.Add(U.Logo(24));brand.Children.Add(U.Text(Product.DisplayName,18,p.Text,true));side.Children.Add(brand);U.Gap(side,8);side.Children.Add(U.Text("Windows · Бета "+Product.Version,10.5,p.Muted));U.Gap(side,24);(string Icon,string Label)[] labels={("home","Главная"),("settings","Настройки")};for(int i=0;i<labels.Length;i++){int target=i;Button button=U.Button(labels[i].Label,()=>Navigate(target),p);button.HorizontalContentAlignment=HorizontalAlignment.Left;button.Background=page==i?p.Selected:p.Card;button.BorderBrush=page==i?p.Accent:p.Border;button.Foreground=page==i?p.Accent:p.Text;button.Content=U.IconLabel(labels[i].Icon,labels[i].Label,page==i?p.Accent:p.Text,16,13,page==i);button.Padding=new(12,9,12,9);System.Windows.Automation.AutomationProperties.SetName(button,labels[i].Label);side.Children.Add(button);}U.Gap(side,20);hint=U.Text("Связь под вашим контролем",11,p.Muted);hint.MaxHeight=180;side.Children.Add(hint);U.Gap(side,24);Button report=U.Button("Сообщить о баге",BugReport,p);report.Content=U.IconLabel("bug","Сообщить о баге",p.Text,14,11);System.Windows.Automation.AutomationProperties.SetName(report,"Сообщить о баге");report.Padding=new(8,8,8,8);side.Children.Add(report);Border divider=new(){Background=p.Border,Width=1,HorizontalAlignment=HorizontalAlignment.Right};frame.Children.Add(divider);frame.Children.Add(side);pageHost=new(){Margin=new Thickness(16,16,16,14)};Grid.SetColumn(pageHost,1);frame.Children.Add(pageHost);Content=frame;RenderPage();}
     private void Navigate(int value){if(page==value&&details.Count==0)return;page=value;RenderFrame();Motion.Arrive(pageHost,0,10);}
@@ -176,14 +184,40 @@ internal sealed partial class MainWindow:Window
     private void PlanRefresh(){CheckReminders();refreshTimer?.Dispose();refreshTimer=null;if(preview||!store.State.Preferences.AutoRefresh)return;var due=store.State.Subscriptions.Where(s=>s.RefreshHours>0&&CanRefreshAutomatically(s)).Select(s=>(s.Attempt==DateTimeOffset.MinValue?DateTimeOffset.UtcNow:s.Attempt).AddHours(s.RefreshHours)).DefaultIfEmpty(DateTimeOffset.MaxValue).Min();if(due==DateTimeOffset.MaxValue)return;TimeSpan delay=due-DateTimeOffset.UtcNow;if(delay<TimeSpan.FromMinutes(1))delay=TimeSpan.FromMinutes(1);refreshTimer=new(_=>Dispatcher.BeginInvoke(()=>Perform(RefreshDue)),null,delay,Timeout.InfiniteTimeSpan);}
     private bool CanRefreshAutomatically(Subscription sub)=>
         vpn.Running||!store.State.Nodes.Any(node=>node.SubscriptionId==sub.Id);
-    private async Task RefreshDue()
+    private static bool OnWifi()
+    {
+        try
+        {
+            var gateways=NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n=>n.OperationalStatus==OperationalStatus.Up&&n.NetworkInterfaceType!=NetworkInterfaceType.Tunnel
+                    &&n.GetIPProperties().GatewayAddresses.Count>0)
+                .Select(n=>n.NetworkInterfaceType).Distinct().ToArray();
+            // Keep normal scheduling if the active physical connection is ambiguous.
+            return gateways.Length==1&&gateways[0]==NetworkInterfaceType.Wireless80211;
+        }
+        catch(NetworkInformationException){return false;}
+    }
+    private void RefreshOnOpen(bool launch)
+    {
+        if(preview||!store.State.Preferences.RefreshOnLaunch||!store.State.Preferences.AutoRefresh)return;
+        bool wifi=OnWifi();
+        if(launch||wifi)Perform(()=>RefreshDue(wifi));
+    }
+    internal static bool DueOnOpen(Subscription sub,DateTimeOffset now,bool wifi,bool eligible)
+    {
+        if(sub.RefreshHours<=0)return false;
+        if(wifi)return now<sub.Attempt||now-sub.Attempt>=TimeSpan.FromMinutes(1);
+        return eligible&&now-sub.Attempt>=TimeSpan.FromHours(sub.RefreshHours);
+    }
+    private Task RefreshDue()=>RefreshDue(false);
+    private async Task RefreshDue(bool wifiEntry)
     {
         if(!store.State.Preferences.AutoRefresh)return;
         foreach(Subscription sub in store.State.Subscriptions.ToArray())
         {
             if(vpn.Busy||lifetime.IsCancellationRequested)break;
-            if(!store.State.Subscriptions.Contains(sub)||sub.RefreshHours<=0||!CanRefreshAutomatically(sub)
-                ||DateTimeOffset.UtcNow-sub.Attempt<TimeSpan.FromHours(sub.RefreshHours))continue;
+            if(wifiEntry&&!OnWifi())break;
+            if(!store.State.Subscriptions.Contains(sub)||!DueOnOpen(sub,DateTimeOffset.UtcNow,wifiEntry,CanRefreshAutomatically(sub)))continue;
             try{await Refresh(sub,automatic:true);}
             catch(OperationCanceledException)when(lifetime.IsCancellationRequested){break;}
             catch(Exception error){Log("Ошибка обновления подписки: "+(error is OperationCanceledException?"сервер не ответил":error.Message));}

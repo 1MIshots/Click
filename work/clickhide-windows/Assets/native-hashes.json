@@ -1,7 +1,7 @@
 {
   "vendor/libcronet.dll": "605af9efeb8daeab3926f6c3f34e0f075edf31645e2952be2e2a5dca13a97fc2",
-  "vendor/mieru.exe": "7e433a91f010f2ed2858541d8b8a393bd6da3dc7db1980d65294c7af3931462e",
-  "vendor/sing-box.exe": "fc8ccbf26ea9d351ec3d7484e6420427513aca2b3d9520b5d68f23efa2f7d419",
+  "vendor/mieru.exe": "aefe103c6df08acdcfc5a72e9f9999482b69e53bff07f5a301d23e7a67ab13c0",
+  "vendor/sing-box.exe": "60b7336156e510111d69ebe58a82d3cef4f96450ee1c4aa65927bd2c4bf4f663",
   "vendor/wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce",
   "vendor/xray.exe": "1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185",
   "Assets/rules/geoip-ru.srs": "4c71ec0cb5c6f68f3653a4fcb35ded6b9dfe816e1088e7e768d8b8d1a6316b08",

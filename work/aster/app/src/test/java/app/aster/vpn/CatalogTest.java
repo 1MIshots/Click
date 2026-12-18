@@ -52,8 +52,11 @@ public final class CatalogTest extends Instrumentation {
         store.putSubscription(sub);
         screen=startActivitySync(new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
         idle();
-        check(store.subscription(sub.id).lastAttempt==0&&!SubscriptionRefresh.running(sub.id),
-                "Opening the app with a cached key does not start an overdue subscription download");
+        long deadline=SystemClock.elapsedRealtime()+6000;
+        while(wifi&&SystemClock.elapsedRealtime()<deadline
+                &&(store.subscription(sub.id).lastAttempt==0||SubscriptionRefresh.running(sub.id)))Thread.sleep(50);
+        check((store.subscription(sub.id).lastAttempt>0)==wifi,
+                "Only Wi-Fi refreshes a cached subscription on launch before connection");
 
         CountDownLatch requested=new CountDownLatch(1),release=new CountDownLatch(1);
         CompletableFuture<SubscriptionRefresh.Outcome> stalled=SubscriptionRefresh.start(context,sub,(url,agent)->{

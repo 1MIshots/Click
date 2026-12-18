@@ -70,15 +70,32 @@ internal sealed class Palette
 }
 internal static partial class U
 {
-    private static readonly System.Text.RegularExpressions.Regex FlagPattern=new(@"(?:\uD83C[\uDDE6-\uDDFF]){2}");
-    public static string WithoutFlag(string text)=>Flag(text)==null?text:FlagPattern.Replace(text,"").Trim();
+    private static readonly System.Text.RegularExpressions.Regex FlagPattern=new(@"(?:\uD83C[\uDDE6-\uDDFF]){2}\uFE0F?");
+    private static readonly System.Collections.Generic.Dictionary<string,ImageSource?> Flags=new();
+    public static string WithoutFlag(string text)
+    {
+        if(Flag(text)==null)return text;
+        return FlagPattern.Replace(text,"",1).Trim();
+    }
     public static ImageSource? Flag(string name)
     {
-        var match=FlagPattern.Match(name);if(!match.Success)return null;
-        string code="";foreach(var rune in match.Value.EnumerateRunes())code+=(char)('A'+rune.Value-0x1F1E6);
-        string[]? colors=code switch{"DE"=>new[]{"#151515","#D93935","#F5CE3E"},"NL"=>new[]{"#D54242","#FFFFFF","#285CB5"},"RU"=>new[]{"#FFFFFF","#285CB5","#D54242"},"FR"=>new[]{"#285CB5","#FFFFFF","#D54242"},"AT"=>new[]{"#D54242","#FFFFFF","#D54242"},_=>null};
-        if(colors==null)return null;
-        DrawingGroup drawing=new();for(int i=0;i<3;i++)drawing.Children.Add(new GeometryDrawing(Brush(colors[i]),null,new RectangleGeometry(code=="FR"?new Rect(i*8,0,8,17):new Rect(0,i*17.0/3,24,17.0/3))));drawing.Freeze();DrawingImage image=new(drawing);image.Freeze();return image;
+        var match=FlagPattern.Match(name);
+        if(!match.Success)return null;
+        // Each regional indicator has the same high surrogate and a low surrogate in DDE6..DDFF.
+        string code=string.Concat((char)('a'+match.Value[1]-'\uDDE6'),(char)('a'+match.Value[3]-'\uDDE6'));
+        lock(Flags)
+        {
+            if(Flags.TryGetValue(code,out var cached))return cached;
+            using var stream=typeof(U).Assembly.GetManifestResourceStream($"ClickHide.Flags.{code}.png");
+            if(stream==null)return Flags[code]=null;
+            BitmapImage icon=new();
+            icon.BeginInit();
+            icon.CacheOption=BitmapCacheOption.OnLoad;
+            icon.StreamSource=stream;
+            icon.EndInit();
+            icon.Freeze();
+            return Flags[code]=icon;
+        }
     }
     public static Brush Brush(string color)=>new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
     public static TextBlock Text(string value,double size,Brush color,bool bold=false)=>new(){Text=value,FontSize=size,Foreground=color,FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center};

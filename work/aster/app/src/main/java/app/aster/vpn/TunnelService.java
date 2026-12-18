@@ -541,6 +541,7 @@ public final class TunnelService extends VpnService implements PlatformInterface
     @Override public ConnectionOwner findConnectionOwner(int protocol,String source,int sourcePort,String dest,int destPort)throws Exception{if(Build.VERSION.SDK_INT<29)throw new IOException("Определение владельца соединения требует Android 10");int uid=connectivity.getConnectionOwnerUid(protocol,new java.net.InetSocketAddress(java.net.InetAddress.getByName(source),sourcePort),new java.net.InetSocketAddress(java.net.InetAddress.getByName(dest),destPort));if(uid<0)throw new IOException("Владелец соединения не найден");ConnectionOwner owner=new ConnectionOwner();owner.setUserId(uid);String[] names=ownerPackages.get(uid);if(names==null){names=getPackageManager().getPackagesForUid(uid);if(names==null)names=new String[0];ownerPackages.put(uid,names);}owner.setAndroidPackageNames(strings(Arrays.asList(names)));return owner;}
     @Override public boolean includeAllNetworks(){return false;}
     @Override public boolean underNetworkExtension(){return false;}
+    @Override public boolean underAppStore(){return Distribution.PLAY;}
     @Override public void clearDNSCache(){}
     @Override public LocalDNSTransport localDNSTransport(){return null;}
     @Override public WIFIState readWIFIState(){return null;}

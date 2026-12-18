@@ -38,6 +38,11 @@ public final class SubscriptionUpdater extends JobService {
                 &&!network.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR);
     }
     static boolean due(Subscription sub,AppSettings settings,long now){return sub.refreshHours>0&&now-sub.lastAttempt>=Math.max(sub.refreshHours,settings.batterySaver?3:1)*3600000L;}
+    static boolean dueOnOpen(Subscription sub,AppSettings settings,long now,boolean wifiEntry){
+        if(!wifiEntry)return due(sub,settings,now);
+        // Coalesce quick reopens and the connection-time check for the same subscription.
+        return sub.refreshHours>0&&(sub.lastAttempt<=0||now<sub.lastAttempt||now-sub.lastAttempt>=60000L);
+    }
     static boolean eligible(Subscription sub,List<Profile> profiles,boolean connected){
         if(connected)return true;
         for(Profile profile:profiles)if(profile.subscriptionId.equals(sub.id))return false;

@@ -112,9 +112,11 @@ internal static partial class Tests
         string info=Path.Combine(Root,"mita-info.json"),counter=Path.Combine(Root,"mita-count.txt");
         if(!File.Exists(info)){Console.WriteLine("SKIP Mieru live server: run Tests/mita_fixture.py in WSL first");return;}
         JsonObject data=JsonNode.Parse(File.ReadAllText(info))!.AsObject();string host=data.S("host");
+        // An emulator forwards Mita on localhost and reaches HTTP on its host alias.
+        string serverHost=data.S("serverHost",host);
         foreach(string transport in new[]{"TCP","UDP"})
         {
-            Node node=Parser.Parse("mierus://fixture-user:fixture-secret@"+host+"?profile=qa&port="+data.I(transport.ToLowerInvariant())+"&protocol="+transport+"#Mieru-"+transport)[0];
+            Node node=Parser.Parse("mierus://fixture-user:fixture-secret@"+serverHost+"?profile=qa&port="+data.I(transport.ToLowerInvariant())+"&protocol="+transport+"#Mieru-"+transport)[0];
             int before=int.Parse(File.ReadAllText(counter));
             foreach(string method in new[]{"GET","HEAD"})for(int cycle=0;cycle<2;cycle++)
             {

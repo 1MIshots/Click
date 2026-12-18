@@ -90,7 +90,18 @@ public final class MainActivity extends Activity {
     }
     private void openImport(String value,boolean scan){startActivity(new Intent(this,ImportActivity.class).putExtra("input",value).putExtra("scan",scan));}
 
-    @Override protected void onResume(){super.onResume();IdleShutdown.resume(this);if(createdTextScale!=AppSettings.load(this).textScale){recreate();return;}uiVisible=true;UiSignals.add(runtimeChanged);if(!storeHealthy||store.revision()!=loadedRevision||SubscriptionRefresh.revision()!=loadedRefreshRevision)load();render();SubscriptionReminders.requestCheck(this);ProviderNotifications.requestPermission(this);if(launchActionsDone&&viewSettings.updateOnLaunch&&viewSettings.batterySaver)handler.post(this::refreshDue);if(!launchActionsDone){launchActionsDone=true;handler.post(this::launchActions);}if(!Distribution.PLAY&&viewSettings.updateAuto)AppUpdates.checkAsync(this);if(StoreConsent.unanswered(this))StoreConsent.show(this,this::launchActions);}
+    private boolean returningToHome;
+    @Override protected void onRestart(){
+        super.onRestart();
+        returningToHome=true;
+    }
+    @Override protected void onResume(){super.onResume();IdleShutdown.resume(this);if(createdTextScale!=AppSettings.load(this).textScale){recreate();return;}uiVisible=true;UiSignals.add(runtimeChanged);if(!storeHealthy||store.revision()!=loadedRevision||SubscriptionRefresh.revision()!=loadedRefreshRevision)load();render();SubscriptionReminders.requestCheck(this);ProviderNotifications.requestPermission(this);
+        if(launchActionsDone&&viewSettings.updateOnLaunch&&(returningToHome||viewSettings.batterySaver)){
+            boolean reopening=returningToHome;
+            handler.post(()->refreshDue(reopening));
+        }
+        returningToHome=false;
+        if(!launchActionsDone){launchActionsDone=true;handler.post(this::launchActions);}if(!Distribution.PLAY&&viewSettings.updateAuto)AppUpdates.checkAsync(this);if(StoreConsent.unanswered(this))StoreConsent.show(this,this::launchActions);}
     @Override protected void onPause(){uiVisible=false;SubscriptionRecovery.visible(this,false);UiSignals.remove(runtimeChanged);handler.removeCallbacks(ticker);cancelPings();super.onPause();}
     @Override protected void onPostResume(){super.onPostResume();if(uiVisible)SubscriptionRecovery.visible(this,true);}
     @Override protected void onStop(){saveScroll();clearLeaving();if(powerAnimator!=null)powerAnimator.cancel();powerView=null;if(stage!=null)stage.removeAllViews();if(root!=null)root.removeAllViews();root=null;body=null;catalogHost=null;contentScroll=null;timer=null;memory=null;pingViews.clear();groupPingButtons.clear();virtualLists.clear();super.onStop();}
@@ -407,7 +418,21 @@ public final class MainActivity extends Activity {
         serverRows(box,nodes);catalogHost.addView(box);gap(catalogHost,14);
     }
     private void serverRow(LinearLayout parent,Profile p){
-        boolean active=p.id.equals(TunnelService.running?TunnelService.activeProfileId:store.selected());Appearance a=new Appearance(this,viewSettings);LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,dp(11),dp(14),dp(11));row.setMinimumHeight(dp(62));row.setBackground(new android.graphics.drawable.InsetDrawable(touchSurface(active?a.selected:CARD,16,0),dp(4),dp(2),dp(4),dp(2)));LinearLayout column=new LinearLayout(this);column.setOrientation(1);column.setPadding(dp(15),0,dp(6),0);TextView name=text(ServerPresentation.title(p.name),15,active?LIME:TEXT);name.setMaxLines(2);name.setHorizontallyScrolling(false);name.setTag("server-name");name.setEllipsize(android.text.TextUtils.TruncateAt.END);name.setTypeface(null,Typeface.BOLD);column.addView(name);gap(column,4);LinearLayout details=new LinearLayout(this);details.setGravity(Gravity.CENTER_VERTICAL);TextView protocol=text(p.description(),11,MUTED);protocol.setSingleLine(true);protocol.setEllipsize(android.text.TextUtils.TruncateAt.END);details.addView(protocol,new LinearLayout.LayoutParams(0,-2,1));
+        boolean active=p.id.equals(TunnelService.running?TunnelService.activeProfileId:store.selected());Appearance a=new Appearance(this,viewSettings);LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(62));row.setBackground(new android.graphics.drawable.InsetDrawable(touchSurface(active?a.selected:CARD,16,0),dp(4),dp(2),dp(4),dp(2)));LinearLayout column=new LinearLayout(this);column.setOrientation(1);
+        String title=ServerPresentation.title(p.name);
+        String flag=ServerPresentation.leadingFlag(title);
+        row.setPadding(dp(15),dp(11),dp(14),dp(11));
+        if(!flag.isEmpty()){
+            TextView icon=text(flag,20,TEXT);
+            icon.setSingleLine(true);
+            icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-2,-2);
+            params.setMarginEnd(dp(10));
+            row.addView(icon,params);
+            title=ServerPresentation.withoutLeadingFlag(title);
+        }
+        column.setPadding(0,0,dp(6),0);
+        TextView name=text(title,15,active?LIME:TEXT);name.setMaxLines(2);name.setHorizontallyScrolling(false);name.setTag("server-name");name.setEllipsize(android.text.TextUtils.TruncateAt.END);name.setTypeface(null,Typeface.BOLD);column.addView(name);gap(column,4);LinearLayout details=new LinearLayout(this);details.setGravity(Gravity.CENTER_VERTICAL);TextView protocol=text(p.description(),11,MUTED);protocol.setSingleLine(true);protocol.setEllipsize(android.text.TextUtils.TruncateAt.END);details.addView(protocol,new LinearLayout.LayoutParams(0,-2,1));
         Integer load=ServerPresentation.load(p.name);
         if(load!=null){
             TextView indicator=text(load+"%",11,MUTED);
@@ -527,13 +552,20 @@ public final class MainActivity extends Activity {
     }
     private void subscriptionMenu(Subscription s){new AppDialog(this).dangerItem(2).setTitle("Подписка").setItems(new String[]{"Обновить серверы","Скопировать ссылку подписки","Удалить подписку"},(d,i)->{if(i==1){SubscriptionShareActivity.copyLink(this,s.id);return;}if(!editable())return;if(i==0)refreshSubscription(s,true);else new AppDialog(this).setTitle("Удалить подписку?").setMessage("Подписка и её серверы будут удалены с этого устройства.").setNegativeButton("Отмена",null).setPositiveButton("Удалить",(x,y)->{try{store.deleteSubscription(s.id);load();render();}catch(Exception e){error("Подписка",e.getMessage());}}).show();}).show();}
 
-    private void launchActions(){if(!StoreConsent.allowed(this))return;AppSettings settings=AppSettings.load(this);if(settings.updateOnLaunch)refreshDue();if(settings.pingOnLaunch)ProviderPings.all(this);}
-    private void refreshDue(){
+    private void launchActions(){if(!StoreConsent.allowed(this))return;AppSettings settings=AppSettings.load(this);if(settings.updateOnLaunch)refreshDue(true);if(settings.pingOnLaunch)ProviderPings.all(this);}
+    private void refreshDue(boolean entering){
         AppSettings settings=AppSettings.load(this);
-        if(!storeHealthy||isFinishing()||isDestroyed()||startRequested||!settings.backgroundUpdates||!SubscriptionUpdater.canAutoRefresh(this))return;
+        if(!uiVisible||!storeHealthy||isFinishing()||isDestroyed()||startRequested
+                ||!settings.backgroundUpdates||!settings.updateOnLaunch||!StoreConsent.allowed(this))return;
+        ConnectivityManager manager=getSystemService(ConnectivityManager.class);
+        Network active=manager==null?null:manager.getActiveNetwork();
+        NetworkCapabilities network=active==null?null:manager.getNetworkCapabilities(active);
+        if(!SubscriptionUpdater.canAutoRefresh(network,TunnelService.busy))return;
+        boolean wifiEntry=entering&&network.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
         long now=System.currentTimeMillis();
         for(Subscription sub:subscriptions)
-            if(SubscriptionUpdater.eligible(sub,profiles,TunnelService.running)&&SubscriptionUpdater.due(sub,settings,now))
+            if(SubscriptionUpdater.dueOnOpen(sub,settings,now,wifiEntry)
+                    &&(wifiEntry||SubscriptionUpdater.eligible(sub,profiles,TunnelService.running)))
                 SubscriptionRefresh.start(this,sub);
     }
     private void refreshSubscription(Subscription s,boolean visible){if(!storeHealthy||isDestroyed()||isFinishing())return;if(!StoreConsent.require(this,()->refreshSubscription(s,visible)))return;updating.add(s.id);render();SubscriptionRefresh.start(this,s).thenAccept(result->runOnUiThread(()->{if(isDestroyed()||isFinishing())return;load();render();if(visible)toast(result.success?"Подписка обновлена":result.error);}));}

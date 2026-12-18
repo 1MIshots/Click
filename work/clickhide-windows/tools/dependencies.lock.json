@@ -1,9 +1,9 @@
 {
   "singbox": {
-    "version": "v1.14.6",
-    "url": "https://github.com/SagerNet/sing-box/releases/download/v1.14.6/sing-box-1.14.6-windows-amd64.zip",
-    "sha256": "c298c9c295d320ac838aa284a36121cd6f1450feb6768b56fa4ed59f0d24517b",
-    "name": "sing-box-1.14.6-windows-amd64.zip"
+    "version": "v1.14.10",
+    "url": "https://github.com/SagerNet/sing-box/releases/download/v1.14.10/sing-box-1.14.10-windows-amd64.zip",
+    "sha256": "d7511909646e200c4e37ca518755d9c111d890eb41db7314e88c92c5f8005a77",
+    "name": "sing-box-1.14.10-windows-amd64.zip"
   },
   "xray": {
     "version": "v26.11.9",
@@ -12,10 +12,10 @@
     "name": "Xray-v26.11.9-windows-64.zip"
   },
   "mieru": {
-    "version": "v3.39.0",
-    "url": "https://github.com/enfein/mieru/releases/download/v3.39.0/mieru_3.39.0_windows_amd64.zip",
-    "sha256": "e753d403d0e0b684df47441c2e3f648c4d3b2b7075d2035fc7dd1cb2a1d7c35b",
-    "name": "mieru_3.39.0_windows_amd64.zip"
+    "version": "v3.41.0",
+    "url": "https://github.com/enfein/mieru/releases/download/v3.41.0/mieru_3.41.0_windows_amd64.zip",
+    "sha256": "58a0274896bae9878b96a7c5065e38653e7afe7c4824643e2bf597b1f4392a42",
+    "name": "mieru_3.41.0_windows_amd64.zip"
   },
   "sdk": {
     "version": "10.0.403",

@@ -10,13 +10,13 @@ function Receive-PinnedFile([string]$Url, [string]$Path, [string]$Hash) {
     if (!(Test-Path -LiteralPath $Path)) { Invoke-WebRequest -Uri $Url -OutFile $Path }
     if ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $Hash) { throw "SHA256 mismatch: $Path" }
 }
-$aar = Join-Path $DependencyCache 'libbox-1.14.6.aar'
+$aar = Join-Path $DependencyCache 'libbox-1.14.10.aar'
 if (!(Test-Path -LiteralPath $aar)) {
     & "$PSHOME/pwsh.exe" -NoProfile -File "$PSScriptRoot/build-libbox.ps1" -Output $aar
-    if ($LASTEXITCODE -ne 0) { throw 'Could not build libbox 1.14.6' }
+    if ($LASTEXITCODE -ne 0) { throw 'Could not build libbox 1.14.10' }
 }
-$mieru = Join-Path $DependencyCache 'mieru-android-arm64.tar.gz'
-Receive-PinnedFile 'https://github.com/enfein/mieru/releases/download/v3.39.0/mieru_3.39.0_android_arm64.tar.gz' $mieru '849AF81E6A545782E27DDF860F48315BECB2315245AD865C4FC56C313FF7539F'
+$mieru = Join-Path $DependencyCache 'mieru-android-arm64-3.41.0.tar.gz'
+Receive-PinnedFile 'https://github.com/enfein/mieru/releases/download/v3.41.0/mieru_3.41.0_android_arm64.tar.gz' $mieru '63FCFFCD35D4960286EFF8770CA0984FFFF94934916F6D59FE15B727066F0EA1'
 $xray = Join-Path $DependencyCache 'xray-26.11.9-arm64.zip'
 Receive-PinnedFile 'https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-android-arm64-v8a.zip' $xray 'EDCEFC25B9B3195B11E18624C8269A969D6AABC39C6298A9A5AB29DE15D46F3B'
 New-Item -ItemType Directory -Force -Path "$PSScriptRoot/app/libs", "$PSScriptRoot/app/src/main/jniLibs/arm64-v8a", "$DependencyCache/mieru", "$DependencyCache/xray" | Out-Null
@@ -37,10 +37,10 @@ if ($IncludePlayBinaries) {
     Copy-Item -LiteralPath "$PSScriptRoot/build/dependencies/xray-amd64/xray" -Destination "$playNative/libxray.so" -Force
 
     $goArchive = Join-Path $DependencyCache 'go1.26.0.windows-amd64.zip'
-    $mieruSource = Join-Path $DependencyCache 'mieru-v3.39.0-source.tar.gz'
-    $revision = 'bcd14b88d0fb7e7707bb80e5d7f6c33675d26c06'
+    $mieruSource = Join-Path $DependencyCache 'mieru-v3.41.0-source.tar.gz'
+    $revision = 'adc9a97a613353578f06784b2cd61f3816e4cc69'
     Receive-PinnedFile 'https://go.dev/dl/go1.26.0.windows-amd64.zip' $goArchive '9BBE0FC64236B2B51F6255C05C4232532B8ECC0E6D2E00950BD3021D8A4D07D4'
-    Receive-PinnedFile "https://codeload.github.com/enfein/mieru/tar.gz/$revision" $mieruSource '8853A026ABF90B35036E3BC3EBF441D6123EE7E94CE490A64165342805416DB7'
+    Receive-PinnedFile "https://codeload.github.com/enfein/mieru/tar.gz/$revision" $mieruSource '99622EB4EE3BD7E7134984F1A38E874489B54E851278013CA882F25F65DE397F'
     foreach ($archive in @($goArchive, $mieruSource)) {
         tar -xf $archive -C $DependencyCache
         if ($LASTEXITCODE -ne 0) { throw "Could not extract $archive" }
@@ -63,9 +63,9 @@ if ($IncludePlayBinaries) {
     }
 }
 if ($IncludeTestBinaries) {
-    foreach($taskItem in @(@('mieru','81F549FFD7BE2DF6958B1051AAD10E58884889D92E691C1E43822C42091D1DFE'),@('mita','EA35FDEF84BEF1378F32B74A2D5A883D508A49DD4E64DBA9A3A8363BEED5798C'))){
-        $taskName=$taskItem[0];$taskArchive=Join-Path $DependencyCache "$taskName-linux-amd64.tar.gz";$taskFolder=Join-Path $DependencyCache "$taskName-linux-amd64"
-        Receive-PinnedFile "https://github.com/enfein/mieru/releases/download/v3.39.0/${taskName}_3.39.0_linux_amd64.tar.gz" $taskArchive $taskItem[1]
+    foreach($taskItem in @(@('mieru','744E1C0806EB6C44F2EC9FF004DD4B51DDD5DA67E0B77099595D4BF4599095D3'),@('mita','A6BC657C41135D576BB1D07CDFDCDF806C4185EE0256A0CFF12C30ADC384B2D5'))){
+        $taskName=$taskItem[0];$taskArchive=Join-Path $DependencyCache "$taskName-linux-amd64-3.41.0.tar.gz";$taskFolder=Join-Path $DependencyCache "$taskName-linux-amd64"
+        Receive-PinnedFile "https://github.com/enfein/mieru/releases/download/v3.41.0/${taskName}_3.41.0_linux_amd64.tar.gz" $taskArchive $taskItem[1]
         New-Item -ItemType Directory -Force -Path $taskFolder | Out-Null
         tar -xzf $taskArchive -C $taskFolder
         if($LASTEXITCODE -ne 0){throw "Could not extract QA $taskName"}

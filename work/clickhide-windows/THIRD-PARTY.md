@@ -4,13 +4,14 @@
 
 | Компонент | Версия | Исходники / лицензия |
 |---|---|---|
-| sing-box | 1.14.4 | https://github.com/SagerNet/sing-box/tree/v1.14.4 · GPL-3.0-or-later |
-| Xray-core | 26.10.21 | https://github.com/XTLS/Xray-core/tree/v26.10.21 · MPL-2.0 |
-| Mieru | 3.39.0 | https://github.com/enfein/mieru/tree/v3.39.0 · GPL-3.0 |
+| sing-box | 1.14.10 | https://github.com/SagerNet/sing-box/tree/v1.14.10 · GPL-3.0-or-later |
+| Xray-core | 26.11.9 | https://github.com/XTLS/Xray-core/tree/v26.11.9 · MPL-2.0 |
+| Mieru | 3.41.0 | https://github.com/enfein/mieru/tree/v3.41.0 · GPL-3.0 |
 | Cronet Go | 0d28acc44093 | https://github.com/SagerNet/cronet-go/tree/0d28acc44093 · GPL-3.0-or-later |
 | NaiveProxy / Chromium | из официального sing-box ZIP | https://github.com/klzgrad/naiveproxy · BSD и лицензии сторонних библиотек Chromium |
 | Wintun | из официального Xray ZIP | https://www.wintun.net/ · лицензия в Assets/licenses/xray-LICENSE-Wintun |
 | .NET / WindowsDesktop | 10.0.14 | https://github.com/dotnet/runtime/tree/v10.0.14 · MIT / Third Party Notices |
+| flag-icons (PNG, 4×3) | 7.5.0 | https://github.com/lipis/flag-icons/tree/v7.5.0 · MIT |
 | QRCoder | 1.8.1 | https://github.com/codebude/QRCoder · MIT |
 | ZXing.Net | 0.16.11 | https://github.com/micjahn/ZXing.Net · Apache-2.0 |
 

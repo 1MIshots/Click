@@ -24,6 +24,20 @@ public final class SmokeTest extends Instrumentation {
     @Override public void onStart(){Bundle result=new Bundle();try{
         if(probesOnly||protocolsOnly||releaseOnly){Seq.setContext(getTargetContext());SetupOptions setup=new SetupOptions();setup.setBasePath(getTargetContext().getFilesDir().getAbsolutePath());setup.setWorkingPath(getTargetContext().getNoBackupFilesDir().getAbsolutePath());setup.setTempPath(getTargetContext().getCacheDir().getAbsolutePath());Libbox.setup(setup);List<String> probes=releaseOnly?Release113Tests.run(getTargetContext()):protocolsOnly?ProtocolTests.run(getTargetContext(),protocolFamily):ProbeTests.run(getTargetContext());if(releaseOnly)probes.addAll(Release113Tests.government(this));result.putString("stream",String.join("\n",probes)+"\nPASSED "+probes.size()+" probe checks\n");finish(-1,result);return;}
         check(AppInfo.VERSION.equals(getTargetContext().getPackageManager().getPackageInfo(getTargetContext().getPackageName(),0).versionName)&&SubscriptionClient.USER_AGENT.equals("ClickHide/"+AppInfo.VERSION+" (Android)"),"User-Agent version matches the actual installed APK");
+        for(String title:Arrays.asList("🇬🇧Лондон","🇬🇧 Лондон","🇬🇧  Лондон")){
+            check(ServerPresentation.leadingFlag(title).equals("🇬🇧")
+                    &&ServerPresentation.withoutLeadingFlag(title).equals("Лондон"),"Separate flag and title: "+title);
+        }
+        check(ServerPresentation.leadingFlag("Лондон").isEmpty()
+                &&ServerPresentation.withoutLeadingFlag("🇬🇧").equals("🇬🇧"),"Keep plain names and flag-only names");
+        Subscription wifiSub=new Subscription();
+        wifiSub.lastAttempt=100000;
+        AppSettings wifiSettings=new AppSettings();
+        check(SubscriptionUpdater.dueOnOpen(wifiSub,wifiSettings,160000,true)
+                &&!SubscriptionUpdater.dueOnOpen(wifiSub,wifiSettings,159999,true)
+                &&!SubscriptionUpdater.dueOnOpen(wifiSub,wifiSettings,160000,false),"Wi-Fi foreground refresh has a one-minute cooldown");
+        wifiSub.refreshHours=0;
+        check(!SubscriptionUpdater.dueOnOpen(wifiSub,wifiSettings,999999,true),"Manual subscriptions stay manual on Wi-Fi");
         String uuid="a8b77547-1193-4013-b19c-e7557a9aefc1";
         Profile naive=Profile.parse("naive+https://alice:p%3Aa%2Bss@vpn.example:443#Naive").get(0);
         check(naive.config.getString("password").equals("p:a+ss"),"Naive: percent-encoded credentials");

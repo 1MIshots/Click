@@ -5,7 +5,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $outputPath = [IO.Path]::GetFullPath($Output)
-$cache = Join-Path $env:TEMP 'clickhide-libbox-146'
+$cache = Join-Path $env:TEMP 'clickhide-libbox-1410'
 New-Item -ItemType Directory -Force -Path $cache | Out-Null
 
 function Get-VerifiedArchive([string]$Url, [string]$Name, [string]$Hash) {
@@ -20,7 +20,7 @@ function Get-VerifiedArchive([string]$Url, [string]$Name, [string]$Hash) {
 }
 
 $go = Get-VerifiedArchive 'https://go.dev/dl/go1.26.0.windows-amd64.zip' 'go1.26.0.windows-amd64.zip' '9BBE0FC64236B2B51F6255C05C4232532B8ECC0E6D2E00950BD3021D8A4D07D4'
-$source = Get-VerifiedArchive 'https://codeload.github.com/SagerNet/sing-box/tar.gz/refs/tags/v1.14.6' 'sing-box-v1.14.6.tar.gz' '46BA93259C6E3301F85A7B492AA9C061157ED215DA52F1B7D73B0F4CDF9C809D'
+$source = Get-VerifiedArchive 'https://codeload.github.com/SagerNet/sing-box/tar.gz/refs/tags/v1.14.10' 'sing-box-v1.14.10.tar.gz' 'C7C296E8FD4DEA034A05FAF1E6B745BF7FB3575558FDF8C76924E9113A8B7056'
 foreach ($archive in @($go, $source)) {
     & tar.exe -xf $archive -C $cache
     if ($LASTEXITCODE -ne 0) { throw "Could not extract $archive" }
@@ -39,10 +39,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not prepare gomobile' }
 
 # Use the upstream Android feature set with the two ABIs used by ClickHide.
 $tags = 'with_gvisor,with_quic,with_wireguard,with_utls,with_naive_outbound,with_clash_api,with_usbip,with_openvpn,with_openconnect,badlinkname,tfogo_checklinkname0,with_tailscale,ts_omit_logtail,ts_omit_ssh,ts_omit_drive,ts_omit_taildrop,ts_omit_webclient,ts_omit_doctor,ts_omit_capture,ts_omit_kube,ts_omit_aws,ts_omit_synology,ts_omit_bird'
-Push-Location -LiteralPath "$cache/sing-box-1.14.6"
+Push-Location -LiteralPath "$cache/sing-box-1.14.10"
 try {
-    $candidate = "$cache/libbox-1.14.6.build.aar"
-    & "$env:GOPATH/bin/gomobile.exe" bind -v -o $candidate -target 'android/arm64,android/amd64' -androidapi 24 '-javapkg=io.nekohasekai' '-libname=box' -trimpath '-buildvcs=false' -ldflags '-X github.com/sagernet/sing-box/constant.Version=1.14.6 -checklinkname=0 -s -w -buildid=' -tags $tags ./experimental/libbox
+    $candidate = "$cache/libbox-1.14.10.build.aar"
+    & "$env:GOPATH/bin/gomobile.exe" bind -v -o $candidate -target 'android/arm64,android/amd64' -androidapi 24 '-javapkg=io.nekohasekai' '-libname=box' -trimpath '-buildvcs=false' -ldflags '-X github.com/sagernet/sing-box/constant.Version=1.14.10 -checklinkname=0 -s -w -buildid=' -tags $tags ./experimental/libbox
     if ($LASTEXITCODE -ne 0) { throw 'libbox build failed' }
     Copy-Item -LiteralPath $candidate -Destination $outputPath -Force
 } finally { Pop-Location }

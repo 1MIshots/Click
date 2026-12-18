@@ -1,3 +1,19 @@
+# Android 0.12.15 (85) и Windows 0.4.20 (27)
+
+Загрузите файл ClickHide-01215-0420-update.zip в /root/ на сервер обновлений. От имени root выполните
+
+~~~bash
+set -e
+cd /root
+python3 -m zipfile -e ClickHide-01215-0420-update.zip /root/
+cd /root/clickhide-01215-0420
+python3 publish.py publish --platform all --dry-run
+python3 publish.py publish --platform all
+python3 publish.py check --platform all
+~~~
+
+Ожидается подтверждение обеих версий. Для проверки подписей необходим OpenSSL.
+
 # Windows 0.4.19 / 26
 
 Загрузите `ClickHide-Windows-0419-update.zip` в `/root/` на сервер обновлений. Выполните от root с установленными Python 3 и OpenSSL.

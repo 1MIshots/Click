@@ -10,6 +10,21 @@ internal static partial class Tests
     static void CatalogUnit()
     {
         RecoveryVersions();
+        var flags=typeof(U).Assembly.GetManifestResourceNames().Where(n=>n.StartsWith("ClickHide.Flags.")).ToArray();
+        Check(flags.Length>=249&&flags.All(n=>{
+            var code=n.Split('.')[2];
+            var symbol=string.Concat(code.Select(c=>char.ConvertFromUtf32(0x1F1E6+c-'a')));
+            return U.Flag(symbol+"City") is {IsFrozen:true,Width:>0}&&U.WithoutFlag(symbol+"City")=="City";
+        }),"All embedded country flags load from unspaced names");
+        Check(U.Flag("🇬🇧Великобритания")!=null&&ReferenceEquals(U.Flag("🇬🇧"),U.Flag("🇬🇧 London"))
+            &&U.WithoutFlag("🇯🇵  Токио")=="Токио"&&U.WithoutFlag("🇧🇷Бразилия")=="Бразилия"
+            &&U.WithoutFlag("GB London")=="GB London","Flag spacing and plain server labels");
+        var openedAt=DateTimeOffset.UtcNow;
+        var cached=new Subscription{RefreshHours=1,Attempt=openedAt.AddMinutes(-2)};
+        Check(MainWindow.DueOnOpen(cached,openedAt,true,false)&&!MainWindow.DueOnOpen(cached,openedAt,false,true)
+            &&!MainWindow.DueOnOpen(cached,cached.Attempt.AddSeconds(59),true,true),"Wi-Fi entry and cooldown");
+        cached.RefreshHours=0;
+        Check(!MainWindow.DueOnOpen(cached,openedAt,true,true),"Disabled subscription stays disabled");
         AppState state=new();Subscription provider=new(){Id="provider",Title="Север",Url="https://hidden.example/sub/secret"};state.Subscriptions.Add(provider);
         Node a=Sample(),b=Sample(),c=Sample();a.Name="Zulu";b.Name="alpha";c.Name="Beta";a.SubscriptionId=b.SubscriptionId=provider.Id;state.Nodes.AddRange(new[]{a,b,c});
         long? Delay(Node n)=>n==a?120:n==b?25:null;

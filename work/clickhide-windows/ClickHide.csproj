@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><ImplicitUsings>disable</ImplicitUsings><Nullable>enable</Nullable>
-    <AssemblyName>ClickHide</AssemblyName><RootNamespace>ClickHide</RootNamespace><Version>0.4.19</Version><Product>Click</Product>
+    <AssemblyName>ClickHide</AssemblyName><RootNamespace>ClickHide</RootNamespace><Version>0.4.20</Version><Product>Click</Product>
     <ApplicationManifest>app.manifest</ApplicationManifest><ApplicationIcon>Assets/clickhide.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier><SelfContained>true</SelfContained><PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract><EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
@@ -15,6 +15,7 @@
     <Compile Include="Core/**/*.cs;Ui/**/*.cs;App.cs;AssemblyInfo.cs" />
     <PackageReference Include="QRCoder" Version="1.8.1" />
     <PackageReference Include="ZXing.Net" Version="0.16.11" />
+    <EmbeddedResource Include="Assets/flags/*.png" LogicalName="ClickHide.Flags.%(Filename).png" />
     <Resource Include="Assets/logo.png" /><EmbeddedResource Include="Assets/update-public.pem" LogicalName="ClickHide.update-public.pem" /><EmbeddedResource Include="Assets/native-hashes.json" LogicalName="ClickHide.native-hashes.json" />
     <Content Include="Assets/rules/*.srs" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <Content Include="Assets/licenses/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
