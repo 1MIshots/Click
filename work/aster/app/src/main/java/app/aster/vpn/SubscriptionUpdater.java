@@ -5,7 +5,6 @@ import android.content.*;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
-import java.util.List;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import android.os.*;
@@ -19,41 +18,59 @@ public final class SubscriptionUpdater extends JobService {
     private static final class Work {final AtomicBoolean cancelled=new AtomicBoolean();final ExecutorService worker=ResourceExecutors.fixed(1,"subscription-job");}
     private Work work;
     static void requestSchedule(Context context){scheduleContext=context.getApplicationContext();main.removeCallbacks(reschedule);main.postDelayed(reschedule,100);}
-    static void schedule(Context context){if(SettingsReset.inProgress||IdleShutdown.suspended(context))return;JobScheduler jobs=(JobScheduler)context.getSystemService(Context.JOB_SCHEDULER_SERVICE);if(jobs==null)return;
-        long next;try{next=StoreConsent.allowed(context)&&AppSettings.load(context).backgroundUpdates?nextAt(new ProfileStore(context).loadState(),AppSettings.load(context)):-1;}catch(Exception unreadable){next=-1;}
-        synchronized(PLAN){if(next<0){jobs.cancel(JOB_ID);return;}if(active!=null)return;JobInfo pending=jobs.getPendingJob(JOB_ID);if(pending!=null&&!pending.isPeriodic()&&pending.getExtras().getBoolean("unmetered")&&pending.getExtras().getLong("nextAt",-1)==next)return;
-            PersistableBundle extras=new PersistableBundle();extras.putLong("nextAt",next);extras.putBoolean("unmetered",true);
+    static void schedule(Context context){
+        if(SettingsReset.inProgress||IdleShutdown.suspended(context))return;
+        JobScheduler jobs=context.getSystemService(JobScheduler.class);
+        if(jobs==null)return;
+        long next=-1;
+        try{
+            if(StoreConsent.allowed(context)&&AppSettings.load(context).backgroundUpdates)
+                next=nextAt(new ProfileStore(context).loadState(),System.currentTimeMillis());
+        }catch(Exception unreadable){return;}
+        synchronized(PLAN){
+            if(active!=null)return;
+            if(next<0){jobs.cancel(JOB_ID);return;}
+            JobInfo pending=jobs.getPendingJob(JOB_ID);
+            if(pending!=null&&!pending.isPeriodic()&&pending.getExtras().getBoolean("anyNetwork")
+                    &&pending.getExtras().getLong("nextAt",-1)==next)return;
+            PersistableBundle extras=new PersistableBundle();
+            extras.putLong("nextAt",next);
+            extras.putBoolean("anyNetwork",true);
             long delay=Math.max(canAutoRefresh(context)?1000:60000,next-System.currentTimeMillis());
-            jobs.schedule(new JobInfo.Builder(JOB_ID,new ComponentName(context,SubscriptionUpdater.class)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED).setMinimumLatency(delay).setExtras(extras).setPersisted(true).build());}}
+            jobs.schedule(new JobInfo.Builder(JOB_ID,new ComponentName(context,SubscriptionUpdater.class))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(delay)
+                    .setExtras(extras).setPersisted(true).build());
+        }
+    }
     static boolean canAutoRefresh(Context context){
-        if(!StoreConsent.allowed(context))return false;
+        return StoreConsent.allowed(context)&&canAutoRefresh(activeNetwork(context),TunnelService.busy);
+    }
+    static NetworkCapabilities activeNetwork(Context context){
         ConnectivityManager manager=context.getSystemService(ConnectivityManager.class);
         Network active=manager==null?null:manager.getActiveNetwork();
-        return active!=null&&canAutoRefresh(manager.getNetworkCapabilities(active),TunnelService.busy);
+        return active==null?null:manager.getNetworkCapabilities(active);
     }
     static boolean canAutoRefresh(NetworkCapabilities network,boolean connecting){
         return !connecting&&network!=null
-                &&network.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                &&network.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                &&network.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                &&!network.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)
+                &&(network.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    ||network.hasTransport(NetworkCapabilities.TRANSPORT_VPN));
+    }
+    static boolean wifi(NetworkCapabilities network){
+        return network!=null&&network.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
                 &&!network.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR);
     }
-    static boolean due(Subscription sub,AppSettings settings,long now){return sub.refreshHours>0&&now-sub.lastAttempt>=Math.max(sub.refreshHours,settings.batterySaver?3:1)*3600000L;}
-    static boolean dueOnOpen(Subscription sub,AppSettings settings,long now,boolean wifiEntry){
-        if(!wifiEntry)return due(sub,settings,now);
-        // Coalesce quick reopens and the connection-time check for the same subscription.
+    static boolean dueOnOpen(Subscription sub,long now,boolean wifiEntry){
+        if(!wifiEntry||sub.refreshDenied)return sub.due(now);
         return sub.refreshHours>0&&(sub.lastAttempt<=0||now<sub.lastAttempt||now-sub.lastAttempt>=60000L);
     }
-    static boolean eligible(Subscription sub,List<Profile> profiles,boolean connected){
-        if(connected)return true;
-        for(Profile profile:profiles)if(profile.subscriptionId.equals(sub.id))return false;
-        return true;
-    }
-    static long nextAt(ProfileStore.State state,AppSettings settings){
+    static long nextAt(ProfileStore.State state,long now){
         long next=Long.MAX_VALUE;
-        boolean connected=TunnelService.running;
-        for(Subscription sub:state.subscriptions)
-            if(sub.refreshHours>0&&eligible(sub,state.profiles,connected))
-                next=Math.min(next,sub.lastAttempt+Math.max(sub.refreshHours,settings.batterySaver?3:1)*3600000L);
+        for(Subscription sub:state.subscriptions){
+            if(SubscriptionRefresh.running(sub.id))continue;
+            next=Math.min(next,sub.nextRefreshAt(now));
+        }
         return next==Long.MAX_VALUE?-1:next;
     }
     static int syncDue(Context context,long now,AtomicBoolean cancelled)throws Exception{
@@ -63,7 +80,7 @@ public final class SubscriptionUpdater extends JobService {
         ProfileStore.State state=new ProfileStore(context).loadState();
         for(Subscription sub:state.subscriptions){
             if(cancelled.get()||!canAutoRefresh(context))break;
-            if(!eligible(sub,state.profiles,TunnelService.running)||!due(sub,settings,now))continue;
+            if(!sub.due(now)||SubscriptionRefresh.running(sub.id))continue;
             try{
                 if(SubscriptionRefresh.start(context,sub).get().success&&!cancelled.get())count++;
             }catch(InterruptedException stopped){Thread.currentThread().interrupt();break;}

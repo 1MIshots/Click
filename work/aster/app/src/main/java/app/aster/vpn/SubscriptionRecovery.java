@@ -30,6 +30,12 @@ final class SubscriptionRecovery {
     private static final Runnable retry=()->refresh(true);
     private static final Runnable health=()->{if(foreground!=null&&TunnelService.running&&lastActive!=null)check(lastActive,true);};
     private static final ConnectivityManager.NetworkCallback networks=new ConnectivityManager.NetworkCallback(){
+        @Override public void onLost(Network net){
+            main.post(()->{if(foreground!=null)foreground.subscriptionNetworkChanged();});
+        }
+        @Override public void onCapabilitiesChanged(Network net,android.net.NetworkCapabilities caps){
+            main.post(()->{if(foreground!=null)foreground.subscriptionNetworkChanged();});
+        }
         @Override public void onAvailable(Network available){main.post(()->{
             if(foreground==null)return;
             boolean changed=network!=null&&!network.equals(available);

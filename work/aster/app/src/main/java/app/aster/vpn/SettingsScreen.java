@@ -167,7 +167,7 @@ final class SettingsScreen {
         dialog("Туннель",form,()->{preferences.tunnelMode=values[mode.getSelectedItemPosition()];preferences.mtu=integer(mtu);preferences.stack=stacks[stack.getSelectedItemPosition()];preferences.strictRoute=strict.isChecked();});
     }
     private void powerDialog(){
-        LinearLayout form=form();LinearLayout economy=group(form,"Экономия батареи");Switch saver=switchRow(economy,"Экономить батарею","Реже обновлять интерфейс и скорость; не запускать автопинг при выключенном экране или в энергосбережении. Фоновые подписки — не чаще 3 ч; при открытии обновляются по сроку. Сам VPN продолжает работать.",preferences.batterySaver);nextConnection(form);LinearLayout sleep=group(form,"Блокировка и питание");
+        LinearLayout form=form();LinearLayout economy=group(form,"Экономия батареи");Switch saver=switchRow(economy,"Экономить батарею","Реже обновлять интерфейс и скорость; не запускать автопинг при выключенном экране или в энергосбережении. Интервал обновления подписок не меняется. Сам VPN продолжает работать.",preferences.batterySaver);nextConnection(form);LinearLayout sleep=group(form,"Блокировка и питание");
         Switch lock=switchRow(sleep,"Отключать при блокировке","Через 5 минут непрерывной блокировки завершить VPN, проверки и процессы ClickHide. Разблокировка до срока отменяет отключение. В режиме постоянной VPN Android этот таймер отключён.",preferences.disconnectOnLock);
         Switch awake=switchRow(sleep,"Держать устройство активным","Удерживать wakelock во время работы VPN. Может помочь на Xiaomi/HyperOS; на других устройствах может мешать засыпанию и разряжать батарею. Экран не включается.",preferences.keepAwake);
         LinearLayout notify=group(form,"Уведомление");Switch speed=switchRow(notify,"Скорость в уведомлении","Показывать загрузку и отдачу, пока экран включён.",preferences.speedNotification);
@@ -177,12 +177,12 @@ final class SettingsScreen {
 
     private void providersDialog(){
         LinearLayout form=form(),updates=group(form,"Обновить");
-        Switch auto=switchRow(updates,"Автообновление","Обновлять подписки автоматически по безлимитной сети.",preferences.backgroundUpdates);
+        Switch auto=switchRow(updates,"Автообновление","Обновлять по расписанию через Wi-Fi и мобильный интернет. Android может задерживать фоновые проверки.",preferences.backgroundUpdates);
         List<String> hourValues=new ArrayList<>(Arrays.asList("1","3","6","12","24","48","168"));if(!hourValues.contains(String.valueOf(preferences.defaultRefreshHours)))hourValues.add(String.valueOf(preferences.defaultRefreshHours));String[] hours=hourValues.toArray(new String[0]);String[] hourLabels=new String[hours.length];for(int i=0;i<hours.length;i++)hourLabels[i]=hours[i].equals("1")?"1 час":hours[i]+" ч.";Spinner interval=spinner(updates,"Интервал обновления",hourLabels,hours,String.valueOf(preferences.defaultRefreshHours));
         Switch provider=switchRow(updates,"Интервал из подписки","Использовать интервал провайдера, если он передан.",preferences.providerSettings);
         Switch notify=switchRow(updates,"Уведомлять об обновлениях","Показывать уведомление после успешного обновления.",preferences.notifyProviderUpdates);
         LinearLayout startup=group(form,"Обновлять при запуске");
-        Switch launch=switchRow(startup,"Обновлять при запуске","Проверять срок обновления при открытии приложения.",preferences.updateOnLaunch);
+        Switch launch=switchRow(startup,"Обновлять при запуске","При открытии по Wi-Fi обновлять сразу, по мобильной сети — если подошёл срок.",preferences.updateOnLaunch);
         Switch pingStart=switchRow(startup,"Пинг при запуске","Тестировать задержку серверов при открытии.",preferences.pingOnLaunch);
         Switch pingUpdate=switchRow(startup,"Пинг при обновлении","Тестировать задержку после обновления провайдеров.",preferences.pingOnUpdate);
         LinearLayout reminders=group(form,"Срок подписки");

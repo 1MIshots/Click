@@ -54,16 +54,21 @@ final class SettingsTests {
             check(!Arrays.equals(encrypted,second)&&!new String(encrypted,StandardCharsets.UTF_8).contains("anytls"),"Backup uses randomized authenticated encryption");BackupCodec.Restored restored=BackupCodec.inspect(encrypted,password);check(restored.state.profiles.size()==1&&restored.state.subscriptions.get(0).customNote.equals("Backup note")&&restored.settings.memoryMonitor,"Encrypted backup preserves profiles, subscription text and settings");
             bad=false;try{BackupCodec.inspect(encrypted,"wrong-password".toCharArray());}catch(Exception expected){bad=true;}check(bad,"Wrong backup password is rejected before restore");encrypted[encrypted.length-1]^=1;bad=false;try{BackupCodec.inspect(encrypted,password);}catch(Exception expected){bad=true;}check(bad,"Tampered backup is rejected before restore");
             store.replaceState(new ProfileStore.State());BackupCodec.restore(context,restored);check(store.load().size()==1&&store.selected().equals(chosen)&&AppSettings.load(context).theme.equals("light")&&ClientIdentity.get().hwid.equals(id),"Backup restore restores selection and settings while preserving this installation HWID");
-            sub=store.subscription(sub.id);sub.refreshHours=1;sub.lastAttempt=System.currentTimeMillis();store.putSubscription(sub);backupSettings.backgroundUpdates=true;backupSettings.batterySaver=false;backupSettings.save(context);
+            sub=store.subscription(sub.id);
+            sub.followProvider=false;
+            sub.refreshHours=1;
+            store.putSubscription(sub);
+            long previous=System.currentTimeMillis()-60000;
+            store.completeSubscription(sub.id,sub.requestKey(),result,previous);
+            backupSettings.backgroundUpdates=true;
+            backupSettings.batterySaver=true;
+            backupSettings.save(context);
             JobScheduler scheduler=context.getSystemService(JobScheduler.class);
-            check(scheduler.getPendingJob(SubscriptionUpdater.JOB_ID)==null,"Cached subscriptions are not scheduled while disconnected");
-            boolean wasConnected=TunnelService.running;
-            try{
-                TunnelService.running=true;
-                SubscriptionUpdater.schedule(context);
-                JobInfo job=scheduler.getPendingJob(SubscriptionUpdater.JOB_ID);
-                check(job!=null&&!job.isPeriodic()&&job.isPersisted()&&job.getExtras().getLong("nextAt")==sub.lastAttempt+3600000L,"Connected Android schedules one persisted job at the next subscription due time");
-            }finally{TunnelService.running=wasConnected;}
+            JobInfo job=scheduler.getPendingJob(SubscriptionUpdater.JOB_ID);
+            check(!TunnelService.running&&job!=null&&!job.isPeriodic()&&job.isPersisted()
+                    &&job.getNetworkType()==JobInfo.NETWORK_TYPE_ANY
+                    &&job.getExtras().getLong("nextAt")==previous+3600000L,
+                    "Cached subscription gets an hourly job on cellular or Wi-Fi even with VPN off and battery saver on");
             check(SubscriptionUpdater.syncDue(context,System.currentTimeMillis(),new AtomicBoolean(true))==0,"Cancelled background update does not fetch or replace profiles");
             backupSettings.backgroundUpdates=false;backupSettings.save(context);
             check(scheduler.getPendingJob(SubscriptionUpdater.JOB_ID)==null,"Disabling background updates cancels the Android job");

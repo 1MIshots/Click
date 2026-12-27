@@ -32,12 +32,19 @@ public final class SmokeTest extends Instrumentation {
                 &&ServerPresentation.withoutLeadingFlag("🇬🇧").equals("🇬🇧"),"Keep plain names and flag-only names");
         Subscription wifiSub=new Subscription();
         wifiSub.lastAttempt=100000;
-        AppSettings wifiSettings=new AppSettings();
-        check(SubscriptionUpdater.dueOnOpen(wifiSub,wifiSettings,160000,true)
-                &&!SubscriptionUpdater.dueOnOpen(wifiSub,wifiSettings,159999,true)
-                &&!SubscriptionUpdater.dueOnOpen(wifiSub,wifiSettings,160000,false),"Wi-Fi foreground refresh has a one-minute cooldown");
+        check(SubscriptionUpdater.dueOnOpen(wifiSub,160000,true)
+                &&!SubscriptionUpdater.dueOnOpen(wifiSub,159999,true)
+                &&!SubscriptionUpdater.dueOnOpen(wifiSub,160000,false),"Wi-Fi foreground refresh has a one-minute cooldown");
+        wifiSub.lastUpdated=wifiSub.lastAttempt;
+        long hour=3600000L;
+        check(!wifiSub.due(100000+hour-1)&&wifiSub.due(100000+hour),"LTE is due exactly at the provider interval");
+        wifiSub.lastAttempt=100000+hour;
+        wifiSub.lastError="test timeout";
+        check(!wifiSub.due(wifiSub.lastAttempt+299999)&&wifiSub.due(wifiSub.lastAttempt+300000),
+                "A failed hourly check is retried after five minutes without restarting an hour");
+        check(wifiSub.due(90000),"Moving the clock backwards cannot suppress refresh");
         wifiSub.refreshHours=0;
-        check(!SubscriptionUpdater.dueOnOpen(wifiSub,wifiSettings,999999,true),"Manual subscriptions stay manual on Wi-Fi");
+        check(!SubscriptionUpdater.dueOnOpen(wifiSub,999999,true),"Manual subscriptions stay manual on Wi-Fi");
         String uuid="a8b77547-1193-4013-b19c-e7557a9aefc1";
         Profile naive=Profile.parse("naive+https://alice:p%3Aa%2Bss@vpn.example:443#Naive").get(0);
         check(naive.config.getString("password").equals("p:a+ss"),"Naive: percent-encoded credentials");

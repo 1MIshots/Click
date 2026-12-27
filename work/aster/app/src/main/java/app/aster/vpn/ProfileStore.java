@@ -174,7 +174,7 @@ public final class ProfileStore {
             if(existing==null){state.subscriptions.add(incoming);writeState(state);return incoming;}
             boolean sameRequest = existing.requestKey().equals(incoming.requestKey());
             if(sameRequest){incoming.account=existing.account;incoming.accountUpdated=existing.accountUpdated;incoming.accountAttempt=existing.accountAttempt;incoming.accountError=existing.accountError;}else clearAccount(incoming);
-            incoming.lastUpdated=existing.lastUpdated;incoming.lastAttempt=sameRequest?existing.lastAttempt:0;incoming.lastError=sameRequest?existing.lastError:"";incoming.refreshToken=sameRequest?existing.refreshToken:"";
+            incoming.refreshDenied=sameRequest&&existing.refreshDenied;incoming.lastUpdated=existing.lastUpdated;incoming.lastAttempt=sameRequest?existing.lastAttempt:0;incoming.lastError=sameRequest?existing.lastError:"";incoming.refreshToken=sameRequest?existing.refreshToken:"";
             if(existing.url.equals(incoming.url)){incoming.uploaded=existing.uploaded;incoming.downloaded=existing.downloaded;incoming.total=existing.total;incoming.expires=existing.expires;incoming.announce=existing.announce;incoming.webUrl=existing.webUrl;incoming.supportUrl=existing.supportUrl;}
             else {
                 state.lastWorking.remove(incoming.id);
@@ -197,7 +197,7 @@ public final class ProfileStore {
             String chosen=selected();
             Profile previous=null;
             for(Profile profile:state.profiles)if(profile.id.equals(chosen)&&s.id.equals(profile.subscriptionId)){previous=profile;break;}
-            state.profiles=SubscriptionSync.merge(state.profiles,s,result.profiles);s.lastAttempt=now;s.lastUpdated=now;s.lastError="";if(s.providerName&&!result.title.isEmpty())s.name=result.title;
+            state.profiles=SubscriptionSync.merge(state.profiles,s,result.profiles);s.lastAttempt=now;s.lastUpdated=now;s.refreshDenied=false;s.lastError="";if(s.providerName&&!result.title.isEmpty())s.name=result.title;
             if(previous!=null){
                 Profile replacement=null;
                 for(Profile profile:state.profiles)if(s.id.equals(profile.subscriptionId)){
@@ -220,13 +220,13 @@ public final class ProfileStore {
         subscription.accountAttempt = 0;
         subscription.accountError = "";
     }
-    public void failSubscription(String id,String requestKey,String message,long now)throws Exception{synchronized(LOCK){State state=readState();Subscription s=find(state,id);if(s==null||!s.requestKey().equals(requestKey))return;s.lastAttempt=now;s.lastError=message;writeState(state);}}
+    public void failSubscription(String id,String requestKey,String message,long now)throws Exception{synchronized(LOCK){State state=readState();Subscription s=find(state,id);if(s==null||!s.requestKey().equals(requestKey))return;s.lastAttempt=now;s.refreshDenied=false;s.lastError=message;writeState(state);}}
     public boolean beginRefresh(String id,String key,String token,long now)throws Exception{synchronized(LOCK){State state=readState();Subscription sub=find(state,id);if(sub==null||!sub.requestKey().equals(key))return false;sub.refreshToken=token;sub.lastAttempt=now;writeState(state);return true;}}
     public boolean completeRefresh(String id,String key,String token,SubscriptionClient.Result result,long now)throws Exception{
         return completeSubscription(id, key, java.util.Objects.requireNonNull(token), result, now);
     }
     public void failRefresh(String id,String key,String token,String error,long now)throws Exception{failRefresh(id,key,token,error,now,false);}
-    void failRefresh(String id,String key,String token,String error,long now,boolean denied)throws Exception{synchronized(LOCK){State state=readState();Subscription sub=find(state,id);if(sub==null||!sub.requestKey().equals(key)||!sub.refreshToken.equals(token))return;sub.refreshToken="";sub.lastAttempt=now;sub.lastError=error;if(denied)state.lastWorking.remove(id);writeState(state);}}
+    void failRefresh(String id,String key,String token,String error,long now,boolean denied)throws Exception{synchronized(LOCK){State state=readState();Subscription sub=find(state,id);if(sub==null||!sub.requestKey().equals(key)||!sub.refreshToken.equals(token))return;sub.refreshToken="";sub.lastAttempt=now;sub.lastError=error;sub.refreshDenied=denied;if(denied)state.lastWorking.remove(id);writeState(state);}}
     public void recoverRefreshes()throws Exception{synchronized(LOCK){State state=readState();boolean changed=false;for(Subscription sub:state.subscriptions)if(!sub.refreshToken.isEmpty()){sub.refreshToken="";sub.lastAttempt=0;sub.lastError="Обновление было прервано. Повторите загрузку.";changed=true;}if(changed)writeState(state);}}
     public void deleteSubscription(String id)throws Exception{synchronized(LOCK){State s=readState();s.subscriptions.removeIf(x->x.id.equals(id));s.profiles.removeIf(p->p.subscriptionId.equals(id));s.lastWorking.remove(id);writeState(s);}}
     public void renameSubscription(String id,String name)throws Exception{synchronized(LOCK){if(name==null||name.trim().isEmpty()||name.length()>200)throw new Exception("Название: от 1 до 200 символов");State state=readState();Subscription sub=find(state,id);if(sub==null)throw new Exception("Подписка уже удалена");sub.name=SubscriptionLabels.clean(name,200);if(sub.name.isEmpty())throw new Exception("Введите название подписки");sub.providerName=false;writeState(state);}}
@@ -239,7 +239,7 @@ public final class ProfileStore {
     private static Subscription find(State s,String id){for(Subscription sub:s.subscriptions)if(sub.id.equals(id))return sub;return null;}
     public String selected(){return context.getSharedPreferences("aster",0).getString("selected","");}
     public long revision(){return context.getSharedPreferences("aster",0).getLong("revision",0);}
-    static long nextRefreshAt(State state){long next=Long.MAX_VALUE;for(Subscription sub:state.subscriptions)if(sub.refreshHours>0)next=Math.min(next,sub.lastAttempt+sub.refreshHours*3600000L);return next==Long.MAX_VALUE?-1:next;}
+    static long nextRefreshAt(State state){long now=System.currentTimeMillis(),next=Long.MAX_VALUE;for(Subscription sub:state.subscriptions)next=Math.min(next,sub.nextRefreshAt(now));return next==Long.MAX_VALUE?-1:next;}
     long nextRefreshAt()throws Exception{synchronized(LOCK){android.content.SharedPreferences prefs=context.getSharedPreferences("aster",0);if(prefs.contains("nextSubscriptionUpdateAt"))return prefs.getLong("nextSubscriptionUpdateAt",-1);long next=nextRefreshAt(readState());prefs.edit().putLong("nextSubscriptionUpdateAt",next).apply();return next;}}
     public static final class ProxyIdentity{public final String user,password;ProxyIdentity(String user,String password){this.user=user;this.password=password;}}
     public ProxyIdentity proxyIdentity()throws Exception{synchronized(LOCK){State s=readState();if(s.proxyUser.isEmpty()||s.proxyPassword.isEmpty()){s.proxyUser="clickhide_"+UUID.randomUUID().toString().substring(0,8);s.proxyPassword=UUID.randomUUID().toString().replace("-","");writeState(s);}return new ProxyIdentity(s.proxyUser,s.proxyPassword);}}

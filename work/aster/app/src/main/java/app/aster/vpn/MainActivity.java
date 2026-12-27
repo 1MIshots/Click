@@ -47,7 +47,7 @@ public final class MainActivity extends Activity {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final ExecutorService io=ResourceExecutors.fixed(1,"main-io");
     private String lastStatus="",lastUpdate="",lastProbeKey="";private int pingGeneration;
-    private final Runnable runtimeChanged=()->{if(!uiVisible)return;boolean changed=store.revision()!=loadedRevision||SubscriptionRefresh.revision()!=loadedRefreshRevision;if(changed)load();render();};
+    private final Runnable runtimeChanged=()->{if(!uiVisible)return;boolean changed=store.revision()!=loadedRevision||SubscriptionRefresh.revision()!=loadedRefreshRevision;if(changed)load();render();if(changed)planSubscriptionCheck();};
     private final Runnable ticker=new Runnable(){public void run(){if(!uiVisible||page!=0||viewSettings==null)return;updateTimer();if(TunnelService.running||viewSettings.memoryMonitor)handler.postDelayed(this,TunnelService.running?Math.max(16,1000-Math.max(0,SystemClock.elapsedRealtime()-TunnelService.connectedAt)%1000):5000);}};
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);IdleShutdown.resume(this);createdTextScale=AppSettings.load(this).textScale;store=new ProfileStore(this);
@@ -90,19 +90,10 @@ public final class MainActivity extends Activity {
     }
     private void openImport(String value,boolean scan){startActivity(new Intent(this,ImportActivity.class).putExtra("input",value).putExtra("scan",scan));}
 
-    private boolean returningToHome;
-    @Override protected void onRestart(){
-        super.onRestart();
-        returningToHome=true;
-    }
     @Override protected void onResume(){super.onResume();IdleShutdown.resume(this);if(createdTextScale!=AppSettings.load(this).textScale){recreate();return;}uiVisible=true;UiSignals.add(runtimeChanged);if(!storeHealthy||store.revision()!=loadedRevision||SubscriptionRefresh.revision()!=loadedRefreshRevision)load();render();SubscriptionReminders.requestCheck(this);ProviderNotifications.requestPermission(this);
-        if(launchActionsDone&&viewSettings.updateOnLaunch&&(returningToHome||viewSettings.batterySaver)){
-            boolean reopening=returningToHome;
-            handler.post(()->refreshDue(reopening));
-        }
-        returningToHome=false;
+        if(launchActionsDone)handler.post(()->refreshDue(true));
         if(!launchActionsDone){launchActionsDone=true;handler.post(this::launchActions);}if(!Distribution.PLAY&&viewSettings.updateAuto)AppUpdates.checkAsync(this);if(StoreConsent.unanswered(this))StoreConsent.show(this,this::launchActions);}
-    @Override protected void onPause(){uiVisible=false;SubscriptionRecovery.visible(this,false);UiSignals.remove(runtimeChanged);handler.removeCallbacks(ticker);cancelPings();super.onPause();}
+    @Override protected void onPause(){uiVisible=false;handler.removeCallbacks(checkSubscriptions);SubscriptionRecovery.visible(this,false);UiSignals.remove(runtimeChanged);handler.removeCallbacks(ticker);cancelPings();super.onPause();}
     @Override protected void onPostResume(){super.onPostResume();if(uiVisible)SubscriptionRecovery.visible(this,true);}
     @Override protected void onStop(){saveScroll();clearLeaving();if(powerAnimator!=null)powerAnimator.cancel();powerView=null;if(stage!=null)stage.removeAllViews();if(root!=null)root.removeAllViews();root=null;body=null;catalogHost=null;contentScroll=null;timer=null;memory=null;pingViews.clear();groupPingButtons.clear();virtualLists.clear();super.onStop();}
     @Override protected void onDestroy(){handler.removeCallbacksAndMessages(null);io.shutdown();pingWorkers.shutdownNow();if(pendingBackup!=null)Arrays.fill(pendingBackup,(byte)0);if(restorePassword!=null)Arrays.fill(restorePassword,'\0');super.onDestroy();}
@@ -553,20 +544,48 @@ public final class MainActivity extends Activity {
     private void subscriptionMenu(Subscription s){new AppDialog(this).dangerItem(2).setTitle("Подписка").setItems(new String[]{"Обновить серверы","Скопировать ссылку подписки","Удалить подписку"},(d,i)->{if(i==1){SubscriptionShareActivity.copyLink(this,s.id);return;}if(!editable())return;if(i==0)refreshSubscription(s,true);else new AppDialog(this).setTitle("Удалить подписку?").setMessage("Подписка и её серверы будут удалены с этого устройства.").setNegativeButton("Отмена",null).setPositiveButton("Удалить",(x,y)->{try{store.deleteSubscription(s.id);load();render();}catch(Exception e){error("Подписка",e.getMessage());}}).show();}).show();}
 
     private void launchActions(){if(!StoreConsent.allowed(this))return;AppSettings settings=AppSettings.load(this);if(settings.updateOnLaunch)refreshDue(true);if(settings.pingOnLaunch)ProviderPings.all(this);}
+    private final Runnable checkSubscriptions=()->refreshDue(false);
+    private boolean pendingWifiEntry;
+    private boolean onWifi;
+    private boolean internetReady;
+
+    void subscriptionNetworkChanged(){
+        if(!uiVisible)return;
+        NetworkCapabilities network=SubscriptionUpdater.activeNetwork(this);
+        boolean ready=SubscriptionUpdater.canAutoRefresh(network,false);
+        if(ready!=internetReady||SubscriptionUpdater.wifi(network)!=onWifi)refreshDue(false);
+    }
+    private void planSubscriptionCheck(){
+        handler.removeCallbacks(checkSubscriptions);
+        if(!uiVisible||!storeHealthy||!viewSettings.backgroundUpdates||!viewSettings.updateOnLaunch)return;
+        long now=System.currentTimeMillis(), next=Long.MAX_VALUE;
+        for(Subscription s:subscriptions)
+            if(!SubscriptionRefresh.running(s.id))next=Math.min(next,s.nextRefreshAt(now));
+        if(next!=Long.MAX_VALUE)handler.postDelayed(checkSubscriptions,Math.max(1000,next-now));
+    }
     private void refreshDue(boolean entering){
+        if(!uiVisible||!storeHealthy||isFinishing()||isDestroyed()||!StoreConsent.allowed(this))return;
         AppSettings settings=AppSettings.load(this);
-        if(!uiVisible||!storeHealthy||isFinishing()||isDestroyed()||startRequested
-                ||!settings.backgroundUpdates||!settings.updateOnLaunch||!StoreConsent.allowed(this))return;
-        ConnectivityManager manager=getSystemService(ConnectivityManager.class);
-        Network active=manager==null?null:manager.getActiveNetwork();
-        NetworkCapabilities network=active==null?null:manager.getNetworkCapabilities(active);
-        if(!SubscriptionUpdater.canAutoRefresh(network,TunnelService.busy))return;
-        boolean wifiEntry=entering&&network.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+        if(!settings.backgroundUpdates||!settings.updateOnLaunch)return;
+        NetworkCapabilities network=SubscriptionUpdater.activeNetwork(this);
+        internetReady=SubscriptionUpdater.canAutoRefresh(network,false);
+        boolean wifi=SubscriptionUpdater.wifi(network);
+        pendingWifiEntry=entering||pendingWifiEntry||(wifi&&!onWifi);
+        onWifi=wifi;
+        handler.removeCallbacks(checkSubscriptions);
+        if(startRequested||TunnelService.busy){
+            handler.postDelayed(checkSubscriptions,3000);
+            return;
+        }
+        if(!internetReady)return;
+        if(store.revision()!=loadedRevision)load();
+        if(!storeHealthy)return;
         long now=System.currentTimeMillis();
         for(Subscription sub:subscriptions)
-            if(SubscriptionUpdater.dueOnOpen(sub,settings,now,wifiEntry)
-                    &&(wifiEntry||SubscriptionUpdater.eligible(sub,profiles,TunnelService.running)))
-                SubscriptionRefresh.start(this,sub);
+            if(SubscriptionUpdater.dueOnOpen(sub,now,wifi&&pendingWifiEntry)
+                    &&!SubscriptionRefresh.running(sub.id))SubscriptionRefresh.start(this,sub);
+        pendingWifiEntry=false;
+        planSubscriptionCheck();
     }
     private void refreshSubscription(Subscription s,boolean visible){if(!storeHealthy||isDestroyed()||isFinishing())return;if(!StoreConsent.require(this,()->refreshSubscription(s,visible)))return;updating.add(s.id);render();SubscriptionRefresh.start(this,s).thenAccept(result->runOnUiThread(()->{if(isDestroyed()||isFinishing())return;load();render();if(visible)toast(result.success?"Подписка обновлена":result.error);}));}
 

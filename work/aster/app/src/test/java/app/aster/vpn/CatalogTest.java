@@ -36,28 +36,51 @@ public final class CatalogTest extends Instrumentation {
         ConnectivityManager network=context.getSystemService(ConnectivityManager.class);
         NetworkCapabilities active=network.getNetworkCapabilities(network.getActiveNetwork());
         boolean wifi=stage.equals("cached-connect-wifi");
+        boolean switching=stage.equals("switch-wifi");
         check(active!=null&&(wifi?active.hasTransport(NetworkCapabilities.TRANSPORT_WIFI):active.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))
-                &&SubscriptionUpdater.canAutoRefresh(context)==wifi,"Fixture selected the intended Wi-Fi or cellular network");
-        check(!SubscriptionUpdater.eligible(sub,Collections.singletonList(selected),false)
-                &&SubscriptionUpdater.eligible(sub,Collections.singletonList(selected),true)
-                &&SubscriptionUpdater.eligible(sub,Collections.emptyList(),false),
-                "Only an uncached subscription is eligible for automatic refresh before connection");
+                &&SubscriptionUpdater.canAutoRefresh(context),"Fixture selected the intended Wi-Fi or cellular network");
         ProfileStore store=new ProfileStore(context);
         AppSettings settings=AppSettings.load(context);
         settings.tunnelMode="tun";
         settings.updateOnLaunch=true;
+        settings.batterySaver=true;
         settings.backgroundUpdates=true;
-        settings.save(context);
         sub.refreshHours=1;
         store.putSubscription(sub);
+        long previous=System.currentTimeMillis()-120000;
+        ProfileStore.State cached=store.loadState();
+        cached.subscriptions.get(0).lastUpdated=previous;
+        cached.subscriptions.get(0).lastAttempt=previous;
+        store.replaceState(cached);
+        settings.save(context);
+        check(SubscriptionUpdater.nextAt(store.loadState(),System.currentTimeMillis())==previous+3600000L,
+                "Cached profile has a one-hour deadline while disconnected");
         screen=startActivitySync(new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
         idle();
-        long deadline=SystemClock.elapsedRealtime()+6000;
-        while(wifi&&SystemClock.elapsedRealtime()<deadline
-                &&(store.subscription(sub.id).lastAttempt==0||SubscriptionRefresh.running(sub.id)))Thread.sleep(50);
-        check((store.subscription(sub.id).lastAttempt>0)==wifi,
-                "Only Wi-Fi refreshes a cached subscription on launch before connection");
-
+        if(!wifi){
+            Thread.sleep(800);
+            check(store.subscription(sub.id).lastAttempt==previous,"LTE does not force an early refresh");
+            if(switching){
+                try(java.io.InputStream command=new android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                        getUiAutomation().executeShellCommand("svc wifi enable"))){
+                    while(command.read()!=-1){}
+                }
+            }else{
+                cached=store.loadState();
+                previous=System.currentTimeMillis()-3601000;
+                cached.subscriptions.get(0).lastAttempt=previous;
+                cached.subscriptions.get(0).lastUpdated=previous;
+                store.replaceState(cached);
+            }
+        }
+        long deadline=SystemClock.elapsedRealtime()+12000;
+        while(SystemClock.elapsedRealtime()<deadline
+                &&(store.subscription(sub.id).lastAttempt==previous||SubscriptionRefresh.running(sub.id)))Thread.sleep(50);
+        check(store.subscription(sub.id).lastAttempt>previous,
+                switching?"Switching to Wi-Fi refreshes without reopening Click":
+                wifi?"Wi-Fi opens a cached subscription before it is due":"LTE refreshes an overdue cached subscription");
+        check(store.subscription(sub.id).lastUpdated==previous&&store.load().size()==4,
+                "Failed refresh keeps the last successful timestamp and cached keys");
         CountDownLatch requested=new CountDownLatch(1),release=new CountDownLatch(1);
         CompletableFuture<SubscriptionRefresh.Outcome> stalled=SubscriptionRefresh.start(context,sub,(url,agent)->{
             requested.countDown();
@@ -136,8 +159,12 @@ public final class CatalogTest extends Instrumentation {
                 String refreshToken="denied";
                 store.beginRefresh(sub.id,sub.requestKey(),refreshToken,41);
                 store.failRefresh(sub.id,sub.requestKey(),refreshToken,"denied",42,true);
+                Subscription denied=store.subscription(sub.id);
+                denied.refreshHours=1;
+                check(!denied.due(42+300000L)&&denied.due(42+denied.refreshHours*3600000L),
+                        "Access denial respects provider interval instead of retrying every five minutes");
                 check(!store.loadState().lastWorking.containsKey(sub.id),"Definitive authorization failure clears the recovery key");
-            }else if(stage.equals("cached-connect")||stage.equals("cached-connect-wifi"))cachedConnect(context,sub,beta);
+            }else if(stage.equals("cached-connect")||stage.equals("cached-connect-wifi")||stage.equals("switch-wifi"))cachedConnect(context,sub,beta);
             else {
             Profile renamed=node("Латвия / Основной сервер подписки","anytls",9);List<Profile> refreshed=SubscriptionSync.merge(store.load(),sub,Arrays.asList(gamma,renamed,beta,delta));Profile kept=refreshed.stream().filter(p->p.id.equals(alpha.id)).findFirst().orElse(null);check(kept!=null&&kept.name.equals(renamed.name),"Provider reorder and rename preserve stable identity");
             Profile changed=node("Латвия / Новый адрес","anytls",90);List<Profile> changedMerge=SubscriptionSync.merge(store.load(),sub,Arrays.asList(changed));check(!changedMerge.get(0).id.equals(alpha.id),"Changed endpoint receives a new identity");
